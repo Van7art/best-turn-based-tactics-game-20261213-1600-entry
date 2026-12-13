@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tidebound Banner — Turn-Based Tactics</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --teal-900: #052e3b; --teal-800: #073b4c; --teal-700: #0a5568;
+    --teal: #0e7c86; --teal-bright: #2ec4b6; --gold: #f2c14e; --gold-pale: #ffe8a3;
+    --parchment: #fdf6e0; --ink: #0b2b36; --coral: #ef476f;
+  }
+  body {
+    font-family: "Segoe UI", Verdana, Geneva, sans-serif;
+    background:
+      radial-gradient(1100px 500px at 50% -120px, #12677c 0%, transparent 60%),
+      linear-gradient(180deg, #04222e 0%, #063544 55%, #04222e 100%);
+    color: var(--parchment);
+    min-height: 100vh;
+    padding: 10px 12px 16px;
+  }
+  #app { max-width: 1160px; margin: 0 auto; }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 2px 4px 8px;
+  }
+  h1 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 27px; letter-spacing: 1.5px; color: var(--gold-pale);
+    text-shadow: 0 2px 0 rgba(0,0,0,.45), 0 0 22px rgba(46,196,182,.35);
+    white-space: nowrap;
+  }
+  h1 .wave { color: var(--teal-bright); }
+  #missionBox { text-align: right; min-width: 0; }
+  #missionTitle { font-family: Georgia, serif; font-size: 16px; color: #fff; }
+  #objective { font-size: 12.5px; color: #bfe8e2; }
+  /* Initiative / turn-order bar */
+  #initiativeWrap {
+    display: flex; align-items: center; gap: 8px;
+    background: rgba(5,46,59,.85); border: 1.5px solid rgba(242,193,78,.55);
+    border-radius: 12px; padding: 6px 10px; margin-bottom: 10px;
+    box-shadow: inset 0 0 18px rgba(0,0,0,.35);
+  }
+  #roundLabel {
+    font-family: Georgia, serif; font-weight: bold; color: var(--gold);
+    font-size: 14px; white-space: nowrap; text-align: center; line-height: 1.15;
+  }
+  #roundLabel small { display: block; font-size: 9.5px; letter-spacing: 1.6px; color: #9fd8d2; }
+  #initiative { display: flex; gap: 4px; overflow-x: auto; flex: 1; padding: 2px; scrollbar-width: none; }
+  #initiative::-webkit-scrollbar { display: none; }
+  .chip {
+    display: flex; align-items: center; gap: 3px; flex: 0 0 auto;
+    background: linear-gradient(180deg, #0d5a6e, #083f52);
+    border: 1.5px solid rgba(127,231,220,.35); border-radius: 999px;
+    padding: 2px 6px 2px 2px; font-size: 10.5px; color: #dff7f3;
+    transition: transform .15s, box-shadow .15s;
+  }
+  .chip .dot {
+    width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+    font-size: 10px; border: 2px solid var(--gold); background: #0a5568; color: #fff;
+  }
+  .chip.enemy { background: linear-gradient(180deg, #5e1224, #3d0a18); border-color: rgba(255,89,100,.45); }
+  .chip.enemy .dot { border-color: #ff5964; background: #4a0e1e; }
+  .chip.active {
+    transform: translateY(-2px) scale(1.07);
+    border-color: var(--gold); color: #fff;
+    box-shadow: 0 0 0 2px rgba(242,193,78,.5), 0 6px 14px rgba(0,0,0,.45);
+  }
+  .chip.done { opacity: .42; filter: grayscale(.5); }
+  .chip.dead { opacity: .25; text-decoration: line-through; }
+  .chip .spd { color: var(--gold-pale); font-weight: bold; font-size: 10.5px; }
+  main { display: flex; gap: 12px; align-items: flex-start; }
+  #boardWrap {
+    position: relative; flex: 0 0 auto;
+    border: 3px solid var(--gold); border-radius: 14px; overflow: hidden;
+    box-shadow: 0 14px 38px rgba(0,0,0,.55), 0 0 0 5px rgba(7,59,76,.9);
+    line-height: 0; background: #0a5e73;
+  }
+  canvas { width: 720px; height: 540px; max-width: 100%; cursor: pointer; }
+  /* Overlay: title / victory / defeat */
+  #overlay {
+    position: absolute; inset: 0; display: none; place-items: center;
+    background: linear-gradient(180deg, rgba(4,34,46,.18), rgba(4,34,46,.55));
+    line-height: 1.4; padding: 18px;
+  }
+  #overlay.show { display: grid; }
+  #overlayCard {
+    text-align: center; max-width: 560px; width: 100%;
+    background: linear-gradient(180deg, rgba(7,59,76,.92), rgba(5,46,59,.96));
+    border: 2px solid var(--gold); border-radius: 18px; padding: 22px 30px 20px;
+    box-shadow: 0 18px 44px rgba(0,0,0,.6);
+  }
+  #overlayCard .kicker { letter-spacing: 4px; font-size: 11px; color: var(--teal-bright); font-weight: bold; }
+  #overlayTitle {
+    font-family: Georgia, serif; font-size: 44px; line-height: 1.05; margin: 4px 0 6px;
+    color: var(--gold-pale); text-shadow: 0 3px 0 rgba(0,0,0,.5);
+  }
+  #overlayText { font-size: 14.5px; color: #e6f6f2; margin-bottom: 12px; }
+  #overlayStats { font-size: 13px; color: var(--gold-pale); margin-bottom: 12px; min-height: 0; }
+  .diffRow { display: flex; gap: 8px; justify-content: center; margin-bottom: 14px; }
+  .diffBtn {
+    background: #0a5568; color: #dff7f3; border: 1.5px solid rgba(127,231,220,.5);
+    border-radius: 10px; padding: 7px 16px; font-size: 13.5px; cursor: pointer; font-weight: bold;
+  }
+  .diffBtn.sel { background: var(--gold); color: #4a3603; border-color: #fff2c4; }
+  .bigBtn {
+    background: linear-gradient(180deg, #ffd873, var(--gold));
+    color: #4a3603; border: 2px solid #fff2c4; border-radius: 12px;
+    font-family: Georgia, serif; font-size: 19px; font-weight: bold; letter-spacing: .5px;
+    padding: 11px 34px; cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,.45);
+  }
+  .bigBtn:hover { filter: brightness(1.07); transform: translateY(-1px); }
+  .ghostBtn {
+    background: transparent; color: var(--gold-pale); border: 1.5px solid rgba(242,193,78,.7);
+    border-radius: 12px; font-size: 14px; padding: 10px 20px; cursor: pointer; margin-left: 8px;
+  }
+  /* Sidebar */
+  #side { flex: 1; min-width: 300px; display: flex; flex-direction: column; gap: 8px; }
+  .panel {
+    background: linear-gradient(180deg, rgba(10,85,104,.92), rgba(6,52,66,.95));
+    border: 1.5px solid rgba(242,193,78,.5); border-radius: 14px; padding: 9px 13px;
+    box-shadow: 0 8px 22px rgba(0,0,0,.4);
+  }
+  .panel h2 {
+    font-family: Georgia, serif; font-size: 12.5px; letter-spacing: 2.2px;
+    color: var(--gold); margin-bottom: 5px; text-transform: uppercase;
+  }
+  #unitCard .uName { font-family: Georgia, serif; font-size: 20px; color: #fff; line-height: 1.15; }
+  #unitCard .uClass { font-size: 12px; color: var(--teal-bright); letter-spacing: 1px; text-transform: uppercase; font-weight: bold; }
+  .hpBar { height: 12px; background: rgba(0,0,0,.55); border-radius: 7px; overflow: hidden; margin: 5px 0 3px; border: 1px solid rgba(255,255,255,.25); }
+  .hpRow { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #cfeee9; flex-wrap: wrap; }
+  .hpFill { height: 100%; background: linear-gradient(90deg, #2ec4b6, #7fe7dc); transition: width .3s; }
+  .hpFill.low { background: linear-gradient(90deg, #ef476f, #ff8fa3); }
+  .statGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 6px 0 2px; }
+  .stat { background: rgba(0,0,0,.3); border-radius: 8px; padding: 3px 2px; text-align: center; }
+  .stat b { display: block; font-size: 15px; color: #fff; line-height: 1.15; }
+  .stat span { font-size: 9px; letter-spacing: 1px; color: #9fd8d2; text-transform: uppercase; }
+  #apRow { display: flex; gap: 6px; font-size: 12px; margin: 4px 0 2px; }
+  .apPill { border-radius: 999px; padding: 2.5px 10px; background: rgba(46,196,182,.22); border: 1px solid rgba(127,231,220,.55); color: #dff7f3; font-weight: bold; }
+  .apPill.spent { opacity: .4; text-decoration: line-through; }
+  #abilityDesc { font-size: 12.5px; color: #cfeee9; margin-top: 5px; }
+  #forecast { font-size: 12.5px; color: var(--gold-pale); min-height: 17px; margin-top: 4px; font-weight: bold; }
+  .btnRow { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+  .actBtn {
+    background: linear-gradient(180deg, #12808f, #0a5a6e); color: #fff;
+    border: 1.5px solid rgba(127,231,220,.6); border-radius: 10px;
+    padding: 6px 6px; font-size: 13.5px; font-weight: bold; cursor: pointer; line-height: 1.25;
+  }
+  .actBtn:hover:not(:disabled) { filter: brightness(1.18); }
+  .actBtn.armed { background: linear-gradient(180deg, #ffd873, var(--gold)); color: #4a3603; border-color: #fff2c4; }
+  .actBtn:disabled { opacity: .38; cursor: not-allowed; }
+  .actBtn small { display: block; font-weight: normal; font-size: 10.5px; opacity: .85; }
+  #btnEnd { background: linear-gradient(180deg, #ffd873, var(--gold)); color: #4a3603; border-color: #fff2c4; grid-column: span 2; font-size: 15px; }
+  .utilRow { display: flex; gap: 7px; }
+  .utilBtn {
+    flex: 1; background: rgba(0,0,0,.3); color: #dff7f3; border: 1px solid rgba(127,231,220,.45);
+    border-radius: 9px; padding: 7px 4px; font-size: 12.5px; cursor: pointer; font-weight: bold;
+  }
+  .utilBtn:hover { background: rgba(46,196,182,.25); }
+  #log { height: 62px; overflow-y: auto; font-size: 12.5px; line-height: 1.45; padding-right: 4px; }
+  #log div { border-bottom: 1px dashed rgba(127,231,220,.16); padding: 2.5px 0; color: #dff3ef; }
+  #log .bad { color: #ffb3c1; } #log .good { color: #a7f3d0; } #log .gold { color: var(--gold-pale); font-weight: bold; }
+  #terrainInfo {
+    font-size: 12px; color: #cfeee9; min-height: 30px; line-height: 1.4;
+    border-bottom: 1px solid rgba(242,193,78,.35); padding-bottom: 5px; margin-bottom: 5px;
+  }
+  #terrainInfo b { color: #fff; }
+  /* Help panel */
+  #help {
+    display: none; margin-top: 10px;
+    background: linear-gradient(180deg, rgba(10,85,104,.95), rgba(6,52,66,.97));
+    border: 1.5px solid var(--gold); border-radius: 14px; padding: 14px 20px;
+    font-size: 13.5px; line-height: 1.55; color: #e6f6f2;
+  }
+  #help.show { display: block; }
+  #help h2 { font-family: Georgia, serif; color: var(--gold); letter-spacing: 2px; font-size: 15px; margin-bottom: 6px; }
+  #help .cols { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 18px; }
+  #help b { color: var(--gold-pale); }
+  kbd {
+    background: #0a2e3b; border: 1px solid rgba(242,193,78,.6); border-bottom-width: 2.5px;
+    border-radius: 5px; padding: 0 6px; font-family: inherit; font-size: 12px; color: #fff;
+  }
+  footer { text-align: center; font-size: 11.5px; color: #7fb8b2; margin-top: 10px; }
+  @media (max-width: 1120px) {
+    main { flex-direction: column; align-items: center; }
+    #side { width: 726px; max-width: 100%; }
+    canvas { width: 100%; height: auto; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1><span class="wave">≈</span> TIDEBOUND BANNER <span class="wave">≈</span></h1>
+    <div id="missionBox">
+      <div id="missionTitle">The Tidal Archipelago</div>
+      <div id="objective">Raise the banner, knight.</div>
+    </div>
+  </header>
+
+  <div id="initiativeWrap" title="Turn order — fastest acts first">
+    <div id="roundLabel"><small>TURN ORDER</small><span id="roundNum">—</span></div>
+    <div id="initiative"></div>
+  </div>
+
+  <main>
+    <div id="boardWrap">
+      <canvas id="gameCanvas" width="720" height="540"></canvas>
+      <div id="overlay">
+        <div id="overlayCard">
+          <div class="kicker" id="overlayKicker">A TURN-BASED TACTICS TALE</div>
+          <div id="overlayTitle">Tidebound<br>Banner</div>
+          <p id="overlayText"></p>
+          <div id="overlayStats"></div>
+          <div class="diffRow" id="diffRow">
+            <button class="diffBtn" data-diff="story">🌊 Story</button>
+            <button class="diffBtn sel" data-diff="normal">⚑ Normal</button>
+            <button class="diffBtn" data-diff="hard">☠ Hard</button>
+          </div>
+          <button class="bigBtn" id="overlayBtn">Begin the Campaign</button>
+          <button class="ghostBtn" id="overlayHelpBtn">How to Play</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="side">
+      <section class="panel" id="unitCard">
+        <h2>Active Unit</h2>
+        <div id="unitBody">No battle yet.</div>
+        <div id="forecast"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Orders</h2>
+        <div class="btnRow">
+          <button class="actBtn" id="btnAttack">⚔ Attack<small>key 1 · then click a red tile</small></button>
+          <button class="actBtn" id="btnAbility">★ Ability<small>key 2</small></button>
+          <button class="actBtn" id="btnUndo">↩ Undo Move<small>key U</small></button>
+          <button class="actBtn" id="btnWait">⏳ Wait<small>hold position</small></button>
+          <button class="actBtn" id="btnEnd">End Turn ▸<small>Space</small></button>
+        </div>
+        <div class="utilRow" style="margin-top:7px">
+          <button class="utilBtn" id="btnHelp">? How to Play (H)</button>
+          <button class="utilBtn" id="btnMute">🔊 Sound (M)</button>
+          <button class="utilBtn" id="btnRestart">⟲ Restart</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Terrain &amp; Combat Log</h2>
+        <div id="terrainInfo">Hover a tile to inspect it. Forest and reef grant cover, high ground extends ranged attacks, deep water blocks all but waders.</div>
+        <div id="log"></div>
+      </section>
+    </div>
+  </main>
+
+  <section id="help">
+    <h2>HOW TO PLAY — TIDEBOUND BANNER</h2>
+    <div class="cols">
+      <div>
+        <b>The campaign.</b> Captain Vex stole the Tidebound Banner. Win 3 missions across the
+        tidal archipelago to reclaim it. If your whole squad falls, the mission is lost.<br><br>
+        <b>Turn order.</b> Units act one at a time, fastest first — watch the gold bar above the
+        map. On your activation you may <b>move once</b> (teal tiles) and take <b>one action</b>:
+        attack, use your ★ ability, or wait. Then press <b>End Turn</b>.
+      </div>
+      <div>
+        <b>Controls.</b> Click a teal tile to move, click a red tile to attack.
+        <kbd>←↑↓→</kbd>/<kbd>WASD</kbd> move the cursor, <kbd>Enter</kbd> confirms,
+        <kbd>1</kbd> attack mode, <kbd>2</kbd> ability, <kbd>U</kbd> undo move,
+        <kbd>Space</kbd> end turn, <kbd>Esc</kbd> cancel, <kbd>M</kbd> mute, <kbd>H</kbd> help.<br><br>
+        <b>Abilities</b> have cooldowns (★ pip = ready): Rally heals, Piercing Volley ignores
+        armour, Tidal Nova splashes, Reef Charge knocks back, Mending Tide heals, Gull Dash moves again.
+      </div>
+      <div>
+        <b>Terrain.</b> 🌴 Forest: +20% dodge. 🪸 Reef: +10% dodge, +2 defence.
+        ▲ High ground: +1 defence, ranged units +1 range &amp; +2 damage.
+        🌊 Deep water blocks everyone except the Wave Mage, Gull Scout and Eel Hexer, who wade.
+        Bridges are chokepoints — hold them with your Knight.<br><br>
+        <b>Tip:</b> focus fire on one raider at a time, keep the Cleric behind the line,
+        and never end a turn in the open within a Brute's reach.
+      </div>
+    </div>
+  </section>
+
+  <footer>Tidebound Banner · a fully offline turn-based tactics game · seeded battles — same seed, same tide · seed <span id="seedLabel"></span></footer>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
